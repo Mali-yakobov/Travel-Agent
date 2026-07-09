@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Travel Agent System — Architecture</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #ffffff;
+      color: #1a1a1a;
+      padding: 44px 52px 72px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .page { max-width: 1160px; margin: 0 auto; }
+
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+    h2 { font-size: 13px; font-weight: 600; color: #1a1a1a; }
+
+    .subtitle { font-size: 12px; color: rgba(20,20,20,.55); margin-top: 5px; }
+    .caption  { font-size: 11px; color: rgba(20,20,20,.45); margin-top: 10px; }
+
+    hr { border: none; border-top: 1px solid rgba(20,20,20,.1); margin: 22px 0; }
+
+    /* Stats */
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .stat  { padding: 14px 16px; border: 1px solid rgba(0,0,0,.1); border-radius: 7px; background: rgba(0,0,0,.03); }
+    .stat-value { font-size: 26px; font-weight: 700; line-height: 1; color: #1a1a1a; }
+    .stat-label { font-size: 11px; color: rgba(20,20,20,.55); margin-top: 4px; }
+
+    /* Legend */
+    .legend { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 16px; }
+    .legend-item { display: flex; align-items: center; gap: 7px; font-size: 11px; color: rgba(20,20,20,.65); }
+    .legend-swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    /* Diagram */
+    .diagram-wrap { width: 100%; overflow-x: auto; }
+    .diagram-wrap svg { display: block; width: 100%; height: auto; }
+
+    /* Tables */
+    .tables { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; }
+    .table-section h2 { margin-bottom: 4px; }
+    .table-meta { font-size: 11px; color: rgba(20,20,20,.4); margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead th { text-align: left; padding: 7px 10px; font-size: 11px; font-weight: 600; color: rgba(20,20,20,.5); border-bottom: 1px solid rgba(0,0,0,.1); }
+    tbody td { padding: 7px 10px; color: rgba(20,20,20,.85); border-bottom: 1px solid rgba(0,0,0,.07); }
+    tbody tr:last-child td { border-bottom: none; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <h1>Travel Agent System</h1>
+  <p class="subtitle">
+    Single agent &middot; 2 skills &middot; 7 subagents &middot; LiteLLM gateway &middot; Java / Spring Boot 3
+  </p>
+
+  <hr />
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value">1</div>
+      <div class="stat-label">Agent entry point</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">2</div>
+      <div class="stat-label">Skills</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" style="color:#1F8A65">7</div>
+      <div class="stat-label">Subagents</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">9</div>
+      <div class="stat-label">Max LLM calls / request</div>
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-swatch" style="background:#8888A8"></div>Entry / HTTP</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#2E79B5"></div>TravelAgent</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#7B64B8"></div>TravelPlanningSkill</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#2A9A8A"></div>BudgetPlanningSkill</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#1F8A65"></div>Travel subagents</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#70B0D8"></div>Budget subagents</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#F0A040"></div>Gateway</div>
+    <div class="legend-item"><div class="legend-swatch" style="background:#8888A8"></div>Ollama</div>
+  </div>
+
+  <!--
+    ╔══════════════════════════════════════════════════════════════════════════╗
+    ║  SVG LAYOUT  (all values in px)                                          ║
+    ║  viewBox: 1120 × 825                                                     ║
+    ║                                                                          ║
+    ║  Single-node center (http/ctrl/agent/gw/ollama): cx = 625               ║
+    ║    → x = 625 − 85 = 540  (NODE_W_MAIN = 170)                            ║
+    ║                                                                          ║
+    ║  TravelPlanningSkill: cx = 370, x = 290  (NODE_W_SKILL = 160)           ║
+    ║  BudgetPlanningSkill: cx = 880, x = 800                                 ║
+    ║                                                                          ║
+    ║  Travel subagents (NODE_W=120, gap=10, centered at 370):                ║
+    ║    flight x=50 cx=110, hotel x=180 cx=240, activity x=310 cx=370        ║
+    ║    weather x=440 cx=500, restaurant x=570 cx=630                        ║
+    ║                                                                          ║
+    ║  Budget subagents (NODE_W=120, gap=10, centered at 880):                ║
+    ║    currency x=755 cx=815, insurance x=885 cx=945                        ║
+    ║                                                                          ║
+    ║  Row Y tops:                                                             ║
+    ║    http=26  ctrl=144  agent=262  skills=380  subs=498  gw=624  ollama=742║
+    ║  Group split vertical at x = 720                                        ║
+    ╚══════════════════════════════════════════════════════════════════════════╝
+  -->
+  <div class="diagram-wrap">
+    <svg viewBox="0 0 1120 825" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arr" markerWidth="9" markerHeight="7" refX="8.5" refY="3.5" orient="auto">
+          <polygon points="0,0 9,3.5 0,7" fill="rgba(0,0,0,0.55)"/>
+        </marker>
+        <marker id="arr-d" markerWidth="9" markerHeight="7" refX="8.5" refY="3.5" orient="auto">
+          <polygon points="0,0 9,3.5 0,7" fill="rgba(0,0,0,0.25)"/>
+        </marker>
+      </defs>
+
+      <!-- ══ Swim-lane bands ════════════════════════════════════════ -->
+
+      <!-- Client  (full width) -->
+      <rect x="0" y="18" width="1120" height="66" rx="4" fill="#8888A8" opacity="0.04"/>
+      <rect x="2" y="26" width="3" height="50" rx="1.5" fill="#8888A8" opacity="0.5"/>
+      <text x="10" y="51" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#8888A8" opacity="0.75" font-family="system-ui,sans-serif">Client</text>
+
+      <!-- REST  (full width) -->
+      <rect x="0" y="136" width="1120" height="66" rx="4" fill="#8888A8" opacity="0.04"/>
+      <rect x="2" y="144" width="3" height="50" rx="1.5" fill="#8888A8" opacity="0.45"/>
+      <text x="10" y="169" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#8888A8" opacity="0.7" font-family="system-ui,sans-serif">REST</text>
+
+      <!-- Agent  (full width) -->
+      <rect x="0" y="254" width="1120" height="66" rx="4" fill="#2E79B5" opacity="0.06"/>
+      <rect x="2" y="262" width="3" height="50" rx="1.5" fill="#2E79B5" opacity="0.6"/>
+      <text x="10" y="287" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#2E79B5" opacity="0.8" font-family="system-ui,sans-serif">Agent</text>
+
+      <!-- Skills — split left (Travel) / right (Budget) -->
+      <rect x="0"   y="372" width="720" height="66" rx="4" fill="#7B64B8" opacity="0.06"/>
+      <rect x="2"   y="380" width="3"   height="50" rx="1.5" fill="#7B64B8" opacity="0.55"/>
+      <text x="10"  y="405" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#7B64B8" opacity="0.8" font-family="system-ui,sans-serif">Travel Skill</text>
+
+      <rect x="720" y="372" width="400" height="66" rx="4" fill="#2A9A8A" opacity="0.06"/>
+      <rect x="722" y="380" width="3"   height="50" rx="1.5" fill="#2A9A8A" opacity="0.55"/>
+      <text x="730" y="405" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#2A9A8A" opacity="0.8" font-family="system-ui,sans-serif">Budget Skill</text>
+
+      <!-- Subagents — split left (Travel subs) / right (Budget subs) -->
+      <rect x="0"   y="490" width="720" height="66" rx="4" fill="#1F8A65" opacity="0.07"/>
+      <rect x="2"   y="498" width="3"   height="50" rx="1.5" fill="#1F8A65" opacity="0.55"/>
+
+      <rect x="720" y="490" width="400" height="66" rx="4" fill="#70B0D8" opacity="0.07"/>
+      <rect x="722" y="498" width="3"   height="50" rx="1.5" fill="#70B0D8" opacity="0.55"/>
+
+      <!-- Gateway  (full width) -->
+      <rect x="0" y="616" width="1120" height="66" rx="4" fill="#F0A040" opacity="0.06"/>
+      <rect x="2" y="624" width="3"    height="50" rx="1.5" fill="#F0A040" opacity="0.55"/>
+      <text x="10" y="649" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#F0A040" opacity="0.75" font-family="system-ui,sans-serif">Gateway</text>
+
+      <!-- Ollama  (full width) -->
+      <rect x="0" y="734" width="1120" height="66" rx="4" fill="#8888A8" opacity="0.04"/>
+      <rect x="2" y="742" width="3"    height="50" rx="1.5" fill="#8888A8" opacity="0.4"/>
+      <text x="10" y="767" dominant-baseline="middle" font-size="10" font-weight="700"
+            fill="#8888A8" opacity="0.65" font-family="system-ui,sans-serif">Ollama</text>
+
+      <!-- Vertical group divider -->
+      <line x1="720" y1="372" x2="720" y2="566"
+            stroke="rgba(0,0,0,0.1)" stroke-width="1" stroke-dasharray="4 3"/>
+
+      <!-- ══ Parallel brackets ══════════════════════════════════════ -->
+
+      <!-- Travel subagents bracket -->
+      <rect x="42" y="486" width="606" height="74" rx="9"
+            fill="none" stroke="#1F8A65" stroke-width="1" stroke-dasharray="5 3" opacity="0.35"/>
+      <text x="345" y="482" text-anchor="middle" font-size="10"
+            fill="#1F8A65" opacity="0.7" font-family="system-ui,sans-serif">
+        5 subagents · Mono.zip · concurrent
+      </text>
+
+      <!-- Budget subagents bracket -->
+      <rect x="747" y="486" width="266" height="74" rx="9"
+            fill="none" stroke="#70B0D8" stroke-width="1" stroke-dasharray="5 3" opacity="0.35"/>
+      <text x="880" y="482" text-anchor="middle" font-size="10"
+            fill="#70B0D8" opacity="0.7" font-family="system-ui,sans-serif">
+        2 subagents · Mono.zip
+      </text>
+
+      <!-- ══ Edges ══════════════════════════════════════════════════ -->
+
+      <!-- http → controller -->
+      <path d="M 625 76 L 625 144"
+            fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- controller → agent -->
+      <path d="M 625 194 L 625 262"
+            fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- agent → TravelPlanningSkill -->
+      <path d="M 625 312 C 625 346, 370 346, 370 380"
+            fill="none" stroke="rgba(0,0,0,0.32)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- agent → BudgetPlanningSkill -->
+      <path d="M 625 312 C 625 346, 880 346, 880 380"
+            fill="none" stroke="rgba(0,0,0,0.32)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- TravelPlanningSkill → 5 subagents -->
+      <path d="M 370 430 C 370 464, 110 464, 110 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 370 430 C 370 464, 240 464, 240 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 370 430 L 370 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 370 430 C 370 464, 500 464, 500 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 370 430 C 370 464, 630 464, 630 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+      <!-- BudgetPlanningSkill → 2 subagents -->
+      <path d="M 880 430 C 880 464, 815 464, 815 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 880 430 C 880 464, 945 464, 945 498"
+            fill="none" stroke="rgba(0,0,0,0.28)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+      <!-- 7 subagents → gateway (all converging) -->
+      <path d="M 110 548 C 110 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 240 548 C 240 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 370 548 C 370 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 500 548 C 500 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 630 548 C 630 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 815 548 C 815 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <path d="M 945 548 C 945 586, 625 604, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.25)" stroke-width="1.4" marker-end="url(#arr)"/>
+
+      <!-- Synthesis dashed arcs (skill → gateway, sequential) -->
+      <path d="M 370 430 C 10 520, 10 618, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1"
+            stroke-dasharray="5 4" marker-end="url(#arr-d)"/>
+      <path d="M 880 430 C 1110 520, 1110 618, 625 624"
+            fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="1"
+            stroke-dasharray="5 4" marker-end="url(#arr-d)"/>
+
+      <!-- gateway → ollama -->
+      <path d="M 625 674 L 625 742"
+            fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- ══ Nodes ════════════════════════════════════════════════= -->
+
+      <!-- http -->
+      <rect x="540" y="26" width="170" height="50" rx="7"
+            fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.15)" stroke-width="1"/>
+      <rect x="541" y="32" width="3" height="38" rx="1.5" fill="#8888A8" opacity="0.65"/>
+      <text x="626" y="48" text-anchor="middle" font-size="12" font-weight="700"
+            fill="#8888A8" font-family="system-ui,sans-serif">HTTP Client</text>
+      <text x="626" y="65" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">REST request</text>
+
+      <!-- controller -->
+      <rect x="540" y="144" width="170" height="50" rx="7"
+            fill="rgba(0,0,0,0.04)" stroke="rgba(0,0,0,0.15)" stroke-width="1"/>
+      <rect x="541" y="150" width="3" height="38" rx="1.5" fill="#8888A8" opacity="0.65"/>
+      <text x="626" y="166" text-anchor="middle" font-size="12" font-weight="700"
+            fill="#8888A8" font-family="system-ui,sans-serif">TravelController</text>
+      <text x="626" y="183" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">Spring REST · :8080</text>
+
+      <!-- agent (highlighted) -->
+      <rect x="540" y="262" width="170" height="50" rx="7"
+            fill="rgba(46,121,181,0.14)" stroke="#2E79B5" stroke-width="1" stroke-opacity="0.5"/>
+      <rect x="541" y="268" width="3" height="38" rx="1.5" fill="#2E79B5" opacity="0.9"/>
+      <text x="626" y="284" text-anchor="middle" font-size="12" font-weight="700"
+            fill="#2E79B5" font-family="system-ui,sans-serif">TravelAgent</text>
+      <text x="626" y="301" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.5)" font-family="system-ui,sans-serif">lifecycle · governance</text>
+
+      <!-- TravelPlanningSkill -->
+      <rect x="290" y="380" width="160" height="50" rx="7"
+            fill="rgba(123,100,184,0.12)" stroke="#7B64B8" stroke-width="1" stroke-opacity="0.45"/>
+      <rect x="291" y="386" width="3" height="38" rx="1.5" fill="#7B64B8" opacity="0.85"/>
+      <text x="371" y="402" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#7B64B8" font-family="system-ui,sans-serif">TravelPlanningSkill</text>
+      <text x="371" y="419" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.5)" font-family="system-ui,sans-serif">llama3.2 · synthesis</text>
+
+      <!-- BudgetPlanningSkill -->
+      <rect x="800" y="380" width="160" height="50" rx="7"
+            fill="rgba(42,154,138,0.12)" stroke="#2A9A8A" stroke-width="1" stroke-opacity="0.45"/>
+      <rect x="801" y="386" width="3" height="38" rx="1.5" fill="#2A9A8A" opacity="0.85"/>
+      <text x="881" y="402" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#2A9A8A" font-family="system-ui,sans-serif">BudgetPlanningSkill</text>
+      <text x="881" y="419" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.5)" font-family="system-ui,sans-serif">llama3.2 · synthesis</text>
+
+      <!-- flight -->
+      <rect x="50" y="498" width="120" height="50" rx="7"
+            fill="rgba(31,138,101,0.1)" stroke="#1F8A65" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="51" y="504" width="3" height="38" rx="1.5" fill="#1F8A65" opacity="0.75"/>
+      <text x="111" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#1F8A65" font-family="system-ui,sans-serif">FlightSub</text>
+      <text x="111" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- hotel -->
+      <rect x="180" y="498" width="120" height="50" rx="7"
+            fill="rgba(31,138,101,0.1)" stroke="#1F8A65" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="181" y="504" width="3" height="38" rx="1.5" fill="#1F8A65" opacity="0.75"/>
+      <text x="241" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#1F8A65" font-family="system-ui,sans-serif">HotelSub</text>
+      <text x="241" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- activity -->
+      <rect x="310" y="498" width="120" height="50" rx="7"
+            fill="rgba(31,138,101,0.1)" stroke="#1F8A65" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="311" y="504" width="3" height="38" rx="1.5" fill="#1F8A65" opacity="0.75"/>
+      <text x="371" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#1F8A65" font-family="system-ui,sans-serif">ActivitySub</text>
+      <text x="371" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- weather -->
+      <rect x="440" y="498" width="120" height="50" rx="7"
+            fill="rgba(31,138,101,0.1)" stroke="#1F8A65" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="441" y="504" width="3" height="38" rx="1.5" fill="#1F8A65" opacity="0.75"/>
+      <text x="501" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#1F8A65" font-family="system-ui,sans-serif">WeatherSub</text>
+      <text x="501" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- restaurant -->
+      <rect x="570" y="498" width="120" height="50" rx="7"
+            fill="rgba(31,138,101,0.1)" stroke="#1F8A65" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="571" y="504" width="3" height="38" rx="1.5" fill="#1F8A65" opacity="0.75"/>
+      <text x="631" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#1F8A65" font-family="system-ui,sans-serif">RestaurantSub</text>
+      <text x="631" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- currency -->
+      <rect x="755" y="498" width="120" height="50" rx="7"
+            fill="rgba(112,176,216,0.1)" stroke="#70B0D8" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="756" y="504" width="3" height="38" rx="1.5" fill="#70B0D8" opacity="0.75"/>
+      <text x="816" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#70B0D8" font-family="system-ui,sans-serif">CurrencySub</text>
+      <text x="816" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- insurance -->
+      <rect x="885" y="498" width="120" height="50" rx="7"
+            fill="rgba(112,176,216,0.1)" stroke="#70B0D8" stroke-width="1" stroke-opacity="0.35"/>
+      <rect x="886" y="504" width="3" height="38" rx="1.5" fill="#70B0D8" opacity="0.75"/>
+      <text x="946" y="520" text-anchor="middle" font-size="11" font-weight="700"
+            fill="#70B0D8" font-family="system-ui,sans-serif">InsuranceSub</text>
+      <text x="946" y="537" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">llama3.2</text>
+
+      <!-- gateway -->
+      <rect x="540" y="624" width="170" height="50" rx="7"
+            fill="rgba(240,160,64,0.1)" stroke="#F0A040" stroke-width="1" stroke-opacity="0.45"/>
+      <rect x="541" y="630" width="3" height="38" rx="1.5" fill="#F0A040" opacity="0.85"/>
+      <text x="626" y="646" text-anchor="middle" font-size="12" font-weight="700"
+            fill="#F0A040" font-family="system-ui,sans-serif">LiteLLM Proxy</text>
+      <text x="626" y="663" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.5)" font-family="system-ui,sans-serif">:4000 → Ollama :11434</text>
+
+      <!-- ollama -->
+      <rect x="540" y="742" width="170" height="50" rx="7"
+            fill="rgba(0,0,0,0.03)" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>
+      <rect x="541" y="748" width="3" height="38" rx="1.5" fill="#8888A8" opacity="0.5"/>
+      <text x="626" y="764" text-anchor="middle" font-size="12" font-weight="700"
+            fill="#8888A8" font-family="system-ui,sans-serif">Ollama</text>
+      <text x="626" y="781" text-anchor="middle" font-size="10"
+            fill="rgba(20,20,20,0.45)" font-family="system-ui,sans-serif">localhost:11434 · local models</text>
+
+    </svg>
+  </div>
+
+  <p class="caption">
+    Solid arcs — main request path &nbsp;&middot;&nbsp;
+    Dashed arcs (sides) — each skill's sequential synthesis LLM call after its subagents complete &nbsp;&middot;&nbsp;
+    Both skills serve separate endpoints: <code style="font-size:10px;color:rgba(20,20,20,0.5)">/api/travel/suggestions</code> and <code style="font-size:10px;color:rgba(20,20,20,0.5)">/api/travel/budget</code>
+  </p>
+
+  <hr />
+
+  <!-- Tables -->
+  <div class="tables">
+
+    <div class="table-section">
+      <h2 style="color:#7B64B8">TravelPlanningSkill</h2>
+      <p class="table-meta">5 subagents · agents.subagents.* in application.yml</p>
+      <table>
+        <thead><tr><th>Subagent</th><th>Model</th><th>Temp</th><th>Tokens</th></tr></thead>
+        <tbody>
+          <tr><td>FlightSubAgent</td>    <td>llama3.2</td><td>0.7</td><td>1 000</td></tr>
+          <tr><td>HotelSubAgent</td>     <td>llama3.2</td><td>0.7</td><td>1 000</td></tr>
+          <tr><td>ActivitySubAgent</td>  <td>llama3.2</td><td>0.8</td><td>1 000</td></tr>
+          <tr><td>WeatherSubAgent</td>   <td>llama3.2</td><td>0.5</td><td>800</td></tr>
+          <tr><td>RestaurantSubAgent</td><td>llama3.2</td><td>0.8</td><td>1 000</td></tr>
+        </tbody>
+      </table>
+      <p class="caption" style="margin-top:8px">Synthesis: llama3.2 · temp 0.6 · max 2 000 tokens</p>
+    </div>
+
+    <div class="table-section">
+      <h2 style="color:#2A9A8A">BudgetPlanningSkill</h2>
+      <p class="table-meta">2 subagents · agents.budget-skill.* in application.yml</p>
+      <table>
+        <thead><tr><th>Subagent</th><th>Model</th><th>Temp</th><th>Tokens</th></tr></thead>
+        <tbody>
+          <tr><td>CurrencySubAgent</td> <td>llama3.2</td><td>0.5</td><td>800</td></tr>
+          <tr><td>InsuranceSubAgent</td><td>llama3.2</td><td>0.4</td><td>1 000</td></tr>
+        </tbody>
+      </table>
+      <p class="caption" style="margin-top:8px">Synthesis: llama3.2 · temp 0.5 · max 1 500 tokens</p>
+    </div>
+
+    <div class="table-section">
+      <h2>Governance Layer</h2>
+      <p class="table-meta">Cross-cutting — injected via BaseAgent into every node</p>
+      <table>
+        <thead><tr><th>Component</th><th>Enforces</th></tr></thead>
+        <tbody>
+          <tr><td>CostTracker</td>    <td>Daily / monthly spend per user</td></tr>
+          <tr><td>PolicyEnforcer</td> <td>Model whitelist · token cap · content filter</td></tr>
+          <tr><td>SandboxEnforcer</td><td>Timeout 30 s · memory 512 MB</td></tr>
+          <tr><td>TracingService</td> <td>OTel-style spans · /api/governance/traces</td></tr>
+          <tr><td>InputSanitizer</td> <td>Input validation and sanitization</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+</div>
+</body>
+</html>

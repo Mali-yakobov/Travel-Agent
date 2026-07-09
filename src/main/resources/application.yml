@@ -1,0 +1,144 @@
+spring:
+  application:
+    name: travel-agent-system
+  
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=10m
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus,info,governance
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# LiteLLM/AgentGateway Configuration
+litellm:
+  base-url: ${LITELLM_BASE_URL:http://localhost:4000}
+  api-key: ${LITELLM_API_KEY:sk-1234}
+  timeout: 120000  # 120s covers 3 retries × 10s backoff for 429s
+  local-model-prefix: ollama/
+  
+# Governance Configuration
+governance:
+  cost:
+    max-per-request: 1.0
+    max-per-user-daily: 50.0
+    max-per-user-monthly: 500.0
+    alert-threshold: 0.8
+  
+  policy:
+    max-tokens: 4000
+    allowed-models:
+      - gpt-4
+      - gpt-3.5-turbo
+      - claude-3-sonnet
+      - llama3.2
+      - mistral
+      - gemma3
+    blocked-content-categories:
+      - harmful
+      - illegal
+      - pii
+    require-content-filtering: true
+  
+  tracing:
+    enabled: true
+    sample-rate: 1.0
+    export-interval: 5000
+  
+  sandbox:
+    enabled: true
+    timeout-seconds: 120
+    max-memory-mb: 512
+    allowed-operations:
+      - read
+      - compute
+    blocked-operations:
+      - file-write
+      - network-external
+      - system-call
+
+# Agent Configuration
+#
+# Single-agent architecture:
+#   TravelAgent  →  TravelPlanningSkill  →  subagents (Flight, Hotel, Activity, Weather, Restaurant)
+#
+agents:
+  # The single top-level agent; owns lifecycle and response assembly.
+  travel:
+    name: TravelAgent
+
+  # The skill wired into TravelAgent; runs subagents then synthesizes the itinerary.
+  skill:
+    name: TravelPlanningSkill
+    model: gpt-3.5-turbo
+    temperature: 0.6
+    max-tokens: 2000
+
+  # Domain-specific subagents spawned in parallel by TravelPlanningSkill.
+  subagents:
+    flight:
+      name: FlightSubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.7
+      max-tokens: 1000
+
+    hotel:
+      name: HotelSubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.7
+      max-tokens: 1000
+
+    activity:
+      name: ActivitySubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.8
+      max-tokens: 1000
+
+    weather:
+      name: WeatherSubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.5
+      max-tokens: 800
+
+    restaurant:
+      name: RestaurantSubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.8
+      max-tokens: 1000
+
+    currency:
+      name: CurrencySubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.3
+      max-tokens: 800
+
+    insurance:
+      name: InsuranceSubAgent
+      model: gpt-3.5-turbo
+      temperature: 0.4
+      max-tokens: 800
+
+  # Second skill: budget analysis and optimisation.
+  budget-skill:
+    name: BudgetPlanningSkill
+    model: gpt-3.5-turbo
+    temperature: 0.5
+    max-tokens: 2000
+
+logging:
+  level:
+    com.travelagent: DEBUG
+    org.springframework.web: INFO
+
+demo:
+  mock-responses: true  # set false when Ollama or a live API key is available
