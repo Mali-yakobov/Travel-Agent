@@ -1,0 +1,1 @@
+A Java-based travel planning agent system that uses LiteLLM as the LLM gateway (running locally on http://localhost:4000) to route requests, with the agent and all its sub-agents (flights, hotels, weather, restaurants, etc.)
